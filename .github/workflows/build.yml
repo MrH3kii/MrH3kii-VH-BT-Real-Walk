@@ -1,0 +1,32 @@
+
+name: VH-BT Real Walk - Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Repository letöltése
+        uses: actions/checkout@v4
+
+      - name: CMake konfigurálása
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+
+      - name: DLL lefordítása
+        run: cmake --build build --config Release --parallel
+
+      - name: Tesztek futtatása
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Elkészült DLL mentése
+        uses: actions/upload-artifact@v4
+        with:
+          name: VH-BT-Real-Walk-DLL
+          path: build/Release/VH-BT-Real-Walk.dll
+          if-no-files-found: error
