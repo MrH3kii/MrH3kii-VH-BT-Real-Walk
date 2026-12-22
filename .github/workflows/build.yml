@@ -1,4 +1,3 @@
-```yaml
 name: VH-BT Real Walk - Build
 
 on:
@@ -37,4 +36,3 @@ jobs:
             build/*.dll
             build/**/*.dll
           if-no-files-found: error
-```
