@@ -1,4 +1,4 @@
-
+```yaml
 name: VH-BT Real Walk - Build
 
 on:
@@ -15,18 +15,26 @@ jobs:
       - name: Repository letöltése
         uses: actions/checkout@v4
 
+      - name: MSVC fordítókörnyezet beállítása
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
       - name: CMake konfigurálása
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+        run: cmake -S . -B build -G "NMake Makefiles" -DCMAKE_BUILD_TYPE=Release
 
       - name: DLL lefordítása
-        run: cmake --build build --config Release --parallel
+        run: cmake --build build --parallel
 
       - name: Tesztek futtatása
-        run: ctest --test-dir build -C Release --output-on-failure
+        run: ctest --test-dir build --output-on-failure
 
       - name: Elkészült DLL mentése
         uses: actions/upload-artifact@v4
         with:
           name: VH-BT-Real-Walk-DLL
-          path: build/Release/VH-BT-Real-Walk.dll
+          path: |
+            build/*.dll
+            build/**/*.dll
           if-no-files-found: error
+```
