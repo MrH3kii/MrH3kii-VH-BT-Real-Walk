@@ -1,3 +1,4 @@
+
 #pragma once
 
 #ifndef NOMINMAX
@@ -272,8 +273,7 @@ inline void render(HDC dc, const RECT& client) {
         draw_text(dc, L"km/h",
             RECT{ cx - r + px(5), cy + px(8), cx + r - px(5), cy + px(25) },
             px(10), bright());
-
-}
+    }
 
     // Középső fedélzeti információs panel.
     const int panelLeft = width * 23 / 100;
@@ -351,6 +351,7 @@ inline void render(HDC dc, const RECT& client) {
         statusWidth, px(12), L"ÖV", data.seatbelt_fastened, green(), red());
     draw_status(dc, panelLeft + px(7) + (statusWidth + statusGap) * 3, statusY,
         statusWidth, px(12), L"PARK", data.parking_brake, bright());
+
     // Jobb oldali fordulatszámmérő.
     {
         const int cx = rightCenterX;
@@ -478,7 +479,6 @@ inline void update_position_and_visibility(HWND hwnd) {
     HWND gameWindow = find_game_window();
     HWND foreground = GetForegroundWindow();
 
-
     const bool gameActive =
         wanted &&
         gameWindow != nullptr &&
@@ -587,7 +587,9 @@ inline void window_thread() noexcept {
         wc.lpfnWndProc = window_proc;
         wc.hInstance = instance;
         wc.lpszClassName = kWindowClass;
-        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+
+        // Javítva: Unicode-kompatibilis kurzorbetöltés.
+        wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
 
         if (!RegisterClassExW(&wc) &&
             GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
