@@ -20,7 +20,7 @@
 #include "common/scssdk_telemetry_common_gameplay_events.h"
 #include "common/scssdk_telemetry_truck_common_channels.h"
 #include "amtrucks/scssdk_ats.h"
-#include "eurotrucksimulator2/scssdk_eut2.h"
+#include "eurotrucks2/scssdk_eut2.h"
 #include "core/config.h"
 #include "core/coords.h"
 #include "core/door_animation.h"
