@@ -1,3 +1,4 @@
+```cpp
 #include <string>
 #include <vector>
 #include "check.h"
@@ -22,7 +23,7 @@ TEST(empty_text_gives_defaults_without_warnings) {
   std::vector<std::string> warnings;
   const fw::Config c = fw::parse_config("", warnings);
   CHECK(warnings.empty());
-  CHECK(c.key_toggle == 0x79);
+  CHECK(c.key_toggle == 'F');
   CHECK_NEAR(c.walk_speed, 1.4, 1e-12);
   CHECK_NEAR(c.run_speed, 4.0, 1e-12);
   CHECK_NEAR(c.eye_height, 1.7, 1e-12);
@@ -84,7 +85,7 @@ TEST(bad_values_keep_defaults_and_warn) {
   CHECK_NEAR(c.walk_speed, 1.4, 1e-12);
   CHECK_NEAR(c.eye_height, 1.7, 1e-12);
   CHECK(c.head_bob);
-  CHECK(c.key_toggle == 0x79);
+  CHECK(c.key_toggle == 'F');
   CHECK(warnings.size() == 6);
 }
 
@@ -137,8 +138,6 @@ TEST(numpad_plus_and_minus_have_names) {
   CHECK(fw::key_name(0x6D) == "NUMPAD-");
 }
 
-
-
 TEST(door_settings_are_read) {
   std::vector<std::string> warnings;
   const fw::Config c = fw::parse_config(
@@ -185,3 +184,4 @@ TEST(door_steps_are_quick_by_default) {
   CHECK_NEAR(fw::Config{}.door_step_time, 0.8, 1e-12);
   CHECK_NEAR(fw::kSeatClimbTime, 1.0, 1e-12);
 }
+```
