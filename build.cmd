@@ -1,4 +1,4 @@
-```bat
+
 @echo off
 rem Builds VH-BT Real Walk on Windows with MSVC.
 rem Builds tests, DLL, analysis tool and generates the INI.
@@ -33,4 +33,3 @@ exit /b 0
 :novs
 echo Visual Studio with C++ tools was not found.
 exit /b 1
-```
