@@ -1,4 +1,4 @@
-```cpp
+
 #include <string>
 #include <vector>
 #include "check.h"
@@ -184,4 +184,4 @@ TEST(door_steps_are_quick_by_default) {
   CHECK_NEAR(fw::Config{}.door_step_time, 0.8, 1e-12);
   CHECK_NEAR(fw::kSeatClimbTime, 1.0, 1e-12);
 }
-```
+
