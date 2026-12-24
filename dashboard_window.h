@@ -1,4 +1,3 @@
-
 #pragma once
 
 #ifndef NOMINMAX
@@ -531,11 +530,15 @@ inline LRESULT CALLBACK window_proc(
     switch (message) {
     case WM_CREATE:
         SetTimer(hwnd, kTimerId, 250, nullptr);
+        SetTimer(hwnd, kRenderTimerId, 50, nullptr);
         return 0;
 
     case WM_TIMER:
         if (wParam == kTimerId) {
             update_position_and_visibility(hwnd);
+        }
+        else if (wParam == kRenderTimerId && IsWindowVisible(hwnd)) {
+            InvalidateRect(hwnd, nullptr, FALSE);
         }
         return 0;
 
@@ -566,6 +569,7 @@ inline LRESULT CALLBACK window_proc(
 
     case WM_DESTROY:
         KillTimer(hwnd, kTimerId);
+        KillTimer(hwnd, kRenderTimerId);
         PostQuitMessage(0);
         return 0;
     }
@@ -589,7 +593,6 @@ inline void window_thread() noexcept {
         wc.hInstance = instance;
         wc.lpszClassName = kWindowClass;
 
-        // Javítva: Unicode-kompatibilis kurzorbetöltés.
         wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
 
         if (!RegisterClassExW(&wc) &&
@@ -712,17 +715,8 @@ inline void stop() {
 }
 
 inline void update(const DashboardData& data) {
-    HWND hwnd = nullptr;
-
-    {
-        std::lock_guard<std::mutex> lock(detail::g_dataMutex);
-        detail::g_data = data;
-        hwnd = detail::g_window;
-    }
-
-    if (hwnd) {
-        PostMessageW(hwnd, detail::kRefreshMessage, 0, 0);
-    }
+    std::lock_guard<std::mutex> lock(detail::g_dataMutex);
+    detail::g_data = data;
 }
 
 inline void set_visible(bool visible) {
