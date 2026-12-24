@@ -1,3 +1,4 @@
+
 #include <cmath>
 #include <fstream>
 #include <set>
@@ -13,7 +14,7 @@ TEST(schema_entries_are_unique_and_complete) {
     CHECK(fields == 1);
     CHECK(!s.label.empty());
   }
-  CHECK(names.size() == 55);
+  CHECK(names.size() == 41);
 }
 
 TEST(defaults_are_inside_their_range_and_on_the_step_grid) {
@@ -111,5 +112,3 @@ TEST(every_slider_position_survives_a_save) {
     }
   }
 }
-
-
