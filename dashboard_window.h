@@ -53,6 +53,7 @@ namespace detail {
 inline constexpr wchar_t kWindowClass[] = L"VHBT_DigitalDashboard_Window";
 inline constexpr UINT kRefreshMessage = WM_APP + 40;
 inline constexpr UINT_PTR kTimerId = 40;
+inline constexpr UINT_PTR kRenderTimerId = 41;
 
 inline std::mutex g_dataMutex;
 inline std::mutex g_lifecycleMutex;
