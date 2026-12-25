@@ -939,14 +939,15 @@ SCSAPI_VOID on_frame_end(const scs_event_t, const void*, const scs_context_t) {
   if (!g->camera_ready) {
     // Sample on frame callbacks rather than relying on telemetry started/placement state.
     // This diagnostic performs reads only and is safe while the player is in the cab.
-    if (g->unknown_camera_diagnostic_runs < 4) {
+    if (g->unknown_camera_diagnostic_runs < 10) {
       g->unknown_camera_diagnostic_timer += std::max(0.0, dt);
-      if (g->unknown_camera_diagnostic_timer >= 2.0) {
+      if (g->unknown_camera_diagnostic_timer >= 1.0) {
         g->unknown_camera_diagnostic_timer = 0.0;
         ++g->unknown_camera_diagnostic_runs;
         std::vector<std::string> diagnostic_lines;
-        fw::log_info(fw::strf("delayed camera diagnostic sample %d/4 (paused=%d, truck_valid=%d)",
-                              g->unknown_camera_diagnostic_runs, g->paused ? 1 : 0, g->truck.valid ? 1 : 0));
+        fw::log_info(fw::strf("delayed camera diagnostic sample %d/10 (paused=%d, truck_valid=%d, speed_valid=%d, speed=%.3f)",
+                              g->unknown_camera_diagnostic_runs, g->paused ? 1 : 0, g->truck.valid ? 1 : 0,
+                              g->speed_valid ? 1 : 0, g->truck.speed));
         g->camera.diagnose_unknown_build(diagnostic_lines);
         log_lines(diagnostic_lines);
       }
