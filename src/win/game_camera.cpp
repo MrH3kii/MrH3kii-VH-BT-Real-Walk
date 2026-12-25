@@ -27,16 +27,47 @@ bool GameCamera::init(std::vector<std::string>& log) {
     return false;
   }
   log.push_back(strf("game executable: timestamp 0x%08X, image size 0x%X", image_->timestamp(), image_->image_size()));
-  if (!layout::is_verified_build(image_->timestamp(), image_->image_size())) {
-    // Searches may still hit after an update, but the setter function and field locations may differ: no writes on an unknown build.
-    std::string builds;
-    for (const auto& b : layout::kBuilds) builds += std::string(builds.empty() ? "" : ", ") + b.name;
-    log.push_back("this is not a verified game build (supported: " + builds + "); after a game update the plugin must be checked again");
-    return false;
+  const bool verified = layout::is_verified_build(image_->timestamp(), image_->image_size());
+  if (verified) {
+    log.push_back(std::string("game build: ") + layout::find_build(image_->timestamp(), image_->image_size())->name);
+  } else {
+    log.push_back("UNKNOWN GAME BUILD: read-only camera diagnostics only; all camera writes and walking remain disabled");
   }
-  log.push_back(std::string("game build: ") + layout::find_build(image_->timestamp(), image_->image_size())->name);
+  // These scans only locate addresses; on an unknown build they are used strictly for read-only diagnostics.
   if (const auto g = find_camera_manager_global(memory_, *image_, log)) manager_global_ = *g;
   if (const auto v = find_type_vtable(memory_, *image_, layout::kFreeCameraClass, log)) free_vtable_ = *v;
+  if (!verified) {
+    const std::uint64_t m = manager();
+    log.push_back(strf("read-only diagnostic: manager global RVA +0x%llX, free-camera vtable RVA +0x%llX, instance %s",
+                       static_cast<unsigned long long>(manager_global_ ? manager_global_ - base : 0),
+                       static_cast<unsigned long long>(free_vtable_ ? free_vtable_ - base : 0),
+                       m ? strf("0x%llX", static_cast<unsigned long long>(m)).c_str() : "not created"));
+    if (m) {
+      for (std::uint64_t off = 0; off <= 0x60; off += 8) {
+        const auto value = memory_.get<std::uint64_t>(m + off);
+        log.push_back(strf("read-only diagnostic: manager+0x%02llX = %s",
+                           static_cast<unsigned long long>(off),
+                           value ? strf("0x%llX", static_cast<unsigned long long>(*value)).c_str() : "unreadable"));
+      }
+      const auto slots = memory_.get<std::uint64_t>(m + layout::kManagerSlots);
+      const auto count = memory_.get<std::uint64_t>(m + layout::kManagerSlotCount);
+      log.push_back(strf("read-only diagnostic: candidate slots %s, candidate count %llu",
+                         slots && *slots ? strf("0x%llX", static_cast<unsigned long long>(*slots)).c_str() : "unreadable",
+                         static_cast<unsigned long long>(count.value_or(0))));
+      if (slots && *slots && count && *count > 0 && *count <= layout::kMaxCameraSlots) {
+        for (std::uint64_t i = 0; i < *count; ++i) {
+          const auto object = memory_.get<std::uint64_t>(*slots + 8 * i);
+          const auto vtable = object && *object ? memory_.get<std::uint64_t>(*object) : std::nullopt;
+          log.push_back(strf("read-only diagnostic: slot %llu object %s vtable %s",
+                             static_cast<unsigned long long>(i),
+                             object && *object ? strf("0x%llX", static_cast<unsigned long long>(*object)).c_str() : "null/unreadable",
+                             vtable && *vtable ? strf("0x%llX (RVA +0x%llX)", static_cast<unsigned long long>(*vtable),
+                                                       static_cast<unsigned long long>(*vtable - base)).c_str() : "unreadable"));
+        }
+      }
+    }
+    return false;
+  }
   // The in-cab moves (turning to the door, climbing into the seat) are optional: without the interior camera type they are skipped.
   if (const auto v = find_type_vtable(memory_, *image_, layout::kInteriorCameraClass, log)) interior_vtable_ = *v;
   if (const auto c = find_cvar(memory_, *image_, layout::kDeveloperCvar, true, log)) developer_cvar_ = *c;
