@@ -21,6 +21,8 @@ class GameCamera {
 
   // Rereads the camera list and finds the free camera in it; the game may recreate the cameras for each world.
   bool resolve_cameras(std::vector<std::string>& log);
+  // Read-only diagnostics; safe on unverified builds and repeatable after the world loads.
+  bool diagnose_unknown_build(std::vector<std::string>& log) const;
 
   int active_index() const;  // -1 if unreadable or implausible
 
