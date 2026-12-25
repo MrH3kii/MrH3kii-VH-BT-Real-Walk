@@ -37,35 +37,7 @@ bool GameCamera::init(std::vector<std::string>& log) {
   if (const auto g = find_camera_manager_global(memory_, *image_, log)) manager_global_ = *g;
   if (const auto v = find_type_vtable(memory_, *image_, layout::kFreeCameraClass, log)) free_vtable_ = *v;
   if (!verified) {
-    const std::uint64_t m = manager();
-    log.push_back(strf("read-only diagnostic: manager global RVA +0x%llX, free-camera vtable RVA +0x%llX, instance %s",
-                       static_cast<unsigned long long>(manager_global_ ? manager_global_ - base : 0),
-                       static_cast<unsigned long long>(free_vtable_ ? free_vtable_ - base : 0),
-                       m ? strf("0x%llX", static_cast<unsigned long long>(m)).c_str() : "not created"));
-    if (m) {
-      for (std::uint64_t off = 0; off <= 0x60; off += 8) {
-        const auto value = memory_.get<std::uint64_t>(m + off);
-        log.push_back(strf("read-only diagnostic: manager+0x%02llX = %s",
-                           static_cast<unsigned long long>(off),
-                           value ? strf("0x%llX", static_cast<unsigned long long>(*value)).c_str() : "unreadable"));
-      }
-      const auto slots = memory_.get<std::uint64_t>(m + layout::kManagerSlots);
-      const auto count = memory_.get<std::uint64_t>(m + layout::kManagerSlotCount);
-      log.push_back(strf("read-only diagnostic: candidate slots %s, candidate count %llu",
-                         slots && *slots ? strf("0x%llX", static_cast<unsigned long long>(*slots)).c_str() : "unreadable",
-                         static_cast<unsigned long long>(count.value_or(0))));
-      if (slots && *slots && count && *count > 0 && *count <= layout::kMaxCameraSlots) {
-        for (std::uint64_t i = 0; i < *count; ++i) {
-          const auto object = memory_.get<std::uint64_t>(*slots + 8 * i);
-          const auto vtable = object && *object ? memory_.get<std::uint64_t>(*object) : std::nullopt;
-          log.push_back(strf("read-only diagnostic: slot %llu object %s vtable %s",
-                             static_cast<unsigned long long>(i),
-                             object && *object ? strf("0x%llX", static_cast<unsigned long long>(*object)).c_str() : "null/unreadable",
-                             vtable && *vtable ? strf("0x%llX (RVA +0x%llX)", static_cast<unsigned long long>(*vtable),
-                                                       static_cast<unsigned long long>(*vtable - base)).c_str() : "unreadable"));
-        }
-      }
-    }
+    diagnose_unknown_build(log);
     return false;
   }
   // The in-cab moves (turning to the door, climbing into the seat) are optional: without the interior camera type they are skipped.
@@ -78,6 +50,44 @@ bool GameCamera::init(std::vector<std::string>& log) {
   if (const auto c = find_cvar(memory_, *image_, layout::kAdviserHiddenCvar, true, log)) adviser_cvar_ = *c;
   if (const auto c = find_cvar(memory_, *image_, layout::kLanguageCvar, true, log)) language_cvar_ = *c;
   return manager_global_ != 0 && free_vtable_ != 0 && developer_cvar_ != 0 && speed_cvar_ != 0;
+}
+
+bool GameCamera::diagnose_unknown_build(std::vector<std::string>& log) const {
+  if (!image_) return false;
+  const std::uint64_t base = image_->base();
+  const std::uint64_t m = manager();
+  log.push_back(strf("read-only diagnostic: manager global RVA +0x%llX, free-camera vtable RVA +0x%llX, instance %s",
+                     static_cast<unsigned long long>(manager_global_ ? manager_global_ - base : 0),
+                     static_cast<unsigned long long>(free_vtable_ ? free_vtable_ - base : 0),
+                     m ? strf("0x%llX", static_cast<unsigned long long>(m)).c_str() : "not created"));
+  if (!m) return false;
+  for (std::uint64_t off = 0; off <= 0x80; off += 8) {
+    const auto value = memory_.get<std::uint64_t>(m + off);
+    log.push_back(strf("read-only diagnostic: manager+0x%02llX = %s",
+                       static_cast<unsigned long long>(off),
+                       value ? strf("0x%llX", static_cast<unsigned long long>(*value)).c_str() : "unreadable"));
+  }
+  const auto slots = memory_.get<std::uint64_t>(m + layout::kManagerSlots);
+  const auto count = memory_.get<std::uint64_t>(m + layout::kManagerSlotCount);
+  log.push_back(strf("read-only diagnostic: candidate slots %s, candidate count %llu",
+                     slots && *slots ? strf("0x%llX", static_cast<unsigned long long>(*slots)).c_str() : "unreadable",
+                     static_cast<unsigned long long>(count.value_or(0))));
+  if (slots && *slots && count && *count > 0 && *count <= layout::kMaxCameraSlots) {
+    for (std::uint64_t i = 0; i < *count; ++i) {
+      const auto first = memory_.get<std::uint64_t>(*slots + 16 * i);
+      const auto second = memory_.get<std::uint64_t>(*slots + 16 * i + 8);
+      const auto object = memory_.get<std::uint64_t>(*slots + 8 * i);
+      const auto vtable = object && *object ? memory_.get<std::uint64_t>(*object) : std::nullopt;
+      log.push_back(strf("read-only diagnostic: slot %llu raw16 %s, object8 %s, object-vtable %s",
+                         static_cast<unsigned long long>(i),
+                         first && second ? strf("[0x%llX,0x%llX]", static_cast<unsigned long long>(*first),
+                                                static_cast<unsigned long long>(*second)).c_str() : "unreadable",
+                         object ? strf("0x%llX", static_cast<unsigned long long>(*object)).c_str() : "unreadable",
+                         vtable && *vtable ? strf("0x%llX (RVA +0x%llX)", static_cast<unsigned long long>(*vtable),
+                                                  static_cast<unsigned long long>(*vtable - base)).c_str() : "unreadable"));
+    }
+  }
+  return true;
 }
 
 std::uint64_t GameCamera::manager() const {
