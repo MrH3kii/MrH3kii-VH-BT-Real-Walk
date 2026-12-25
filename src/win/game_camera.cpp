@@ -77,17 +77,16 @@ bool GameCamera::diagnose_unknown_build(std::vector<std::string>& log) const {
                      slots && *slots ? strf("0x%llX", static_cast<unsigned long long>(*slots)).c_str() : "unreadable",
                      static_cast<unsigned long long>(count.value_or(0))));
   if (slots && *slots && count && *count > 0 && *count <= layout::kMaxCameraSlots) {
+    // The verified builds store one camera-object pointer per 8-byte slot.
+    // Read every candidate slot at that stride so the unknown-build log shows the exact index/vtable sequence.
     for (std::uint64_t i = 0; i < *count; ++i) {
-      const auto first = memory_.get<std::uint64_t>(*slots + 16 * i);
-      const auto second = memory_.get<std::uint64_t>(*slots + 16 * i + 8);
-      const auto first_vtable = first && *first ? memory_.get<std::uint64_t>(*first) : std::nullopt;
-      const auto second_vtable = second && *second ? memory_.get<std::uint64_t>(*second) : std::nullopt;
-      log.push_back(strf("read-only diagnostic: record16 %llu first=%s first-vtable=%s second=%s second-vtable=%s",
+      const auto object = memory_.get<std::uint64_t>(*slots + 8 * i);
+      const auto vtable = object && *object ? memory_.get<std::uint64_t>(*object) : std::nullopt;
+      log.push_back(strf("read-only diagnostic: slot8 %llu object=%s vtable=%s%s",
                          static_cast<unsigned long long>(i),
-                         first ? strf("0x%llX", static_cast<unsigned long long>(*first)).c_str() : "unreadable",
-                         first_vtable && *first_vtable ? strf("+0x%llX", static_cast<unsigned long long>(*first_vtable - base)).c_str() : "unreadable",
-                         second ? strf("0x%llX", static_cast<unsigned long long>(*second)).c_str() : "unreadable",
-                         second_vtable && *second_vtable ? strf("+0x%llX", static_cast<unsigned long long>(*second_vtable - base)).c_str() : "unreadable"));
+                         object ? strf("0x%llX", static_cast<unsigned long long>(*object)).c_str() : "unreadable",
+                         vtable && *vtable ? strf("+0x%llX", static_cast<unsigned long long>(*vtable - base)).c_str() : "unreadable",
+                         vtable && *vtable == free_vtable_ ? " [FREE CAMERA]" : ""));
     }
   }
   return true;
