@@ -1,12 +1,77 @@
-// Runs the same searches on the game executable that the plugin performs in the game, and prints the results.
-// Usage: freewalk_probe <eurotrucks2.exe>
+// Runs static discovery on a game executable. Unknown-build results are candidates only;
+// this tool never writes to the game and never authorizes camera or walking writes.
+#include <algorithm>
 #include <cstdio>
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 #include "core/file_image.h"
 #include "core/game_layout.h"
 #include "core/locator.h"
 #include "core/pe_image.h"
+
+namespace {
+struct GlobalUse {
+  std::vector<fw::RipRef> refs;
+  std::set<std::uint64_t> functions;
+  unsigned loads = 0;
+  unsigned stores = 0;
+  unsigned addresses = 0;
+};
+
+void print_global_candidates(const fw::Memory& memory, const fw::PeImage& image) {
+  const auto* text_section = image.section(".text");
+  const auto* data_section = image.section(".data");
+  const auto* pdata_section = image.section(".pdata");
+  if (!text_section || !data_section || !pdata_section) {
+    std::printf("global scan: missing .text, .data, or .pdata section\n");
+    return;
+  }
+  const auto code = image.read_section(memory, *text_section);
+  const auto data = image.read_section(memory, *data_section);
+  const auto pdata = image.read_section(memory, *pdata_section);
+  if (code.bytes.empty() || data.bytes.empty() || pdata.bytes.empty()) {
+    std::printf("global scan: could not read required sections\n");
+    return;
+  }
+
+  std::map<std::uint64_t, GlobalUse> uses;
+  for (std::size_t i = 0; i + 7 <= code.bytes.size(); ++i) {
+    const auto ref = fw::decode_rip_ref(code.bytes.data() + i, code.bytes.size() - i, code.address + i);
+    if (!ref || !image.in_section(".data", ref->target)) continue;
+    auto& use = uses[ref->target];
+    use.refs.push_back(*ref);
+    if (ref->opcode == 0x8B) ++use.loads;
+    else if (ref->opcode == 0x89) ++use.stores;
+    else if (ref->opcode == 0x8D) ++use.addresses;
+    if (const auto start = fw::function_start(pdata, image.base(), ref->address)) use.functions.insert(*start);
+  }
+
+  std::vector<std::pair<std::uint64_t, GlobalUse>> ranked;
+  ranked.reserve(uses.size());
+  for (auto& item : uses) ranked.push_back(item);
+  std::sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) {
+    if (a.second.functions.size() != b.second.functions.size()) return a.second.functions.size() > b.second.functions.size();
+    return a.second.refs.size() > b.second.refs.size();
+  });
+
+  std::printf("global scan: %zu .data targets referenced from .text; top candidates by distinct referencing functions\n", ranked.size());
+  const std::size_t limit = std::min<std::size_t>(40, ranked.size());
+  for (std::size_t i = 0; i < limit; ++i) {
+    const auto& [address, use] = ranked[i];
+    std::printf("  candidate #%02zu RVA +0x%llX refs=%zu functions=%zu loads=%u stores=%u lea=%u\n", i + 1,
+                static_cast<unsigned long long>(address - image.base()), use.refs.size(), use.functions.size(),
+                use.loads, use.stores, use.addresses);
+    unsigned shown = 0;
+    for (const auto function : use.functions) {
+      if (shown++ == 8) break;
+      std::printf("    function RVA +0x%llX\n", static_cast<unsigned long long>(function - image.base()));
+    }
+  }
+  std::printf("global scan note: these are ranked static candidates, not verified scene addresses. Do not add them to kBuilds without disassembly and validation.\n");
+}
+}  // namespace
 
 int main(int argc, char** argv) {
   if (argc != 2) {
@@ -42,5 +107,6 @@ int main(int argc, char** argv) {
   std::printf("result: camera manager %s, free camera %s, g_developer %s, free camera speed %s, physx scene %s\n",
               manager ? "found" : "NOT FOUND", free_camera ? "found" : "NOT FOUND", developer ? "found" : "NOT FOUND",
               speed ? "found" : "NOT FOUND", physx ? "found" : "NOT FOUND");
+  if (!build) print_global_candidates(*memory, *image);
   return manager && free_camera && developer && speed && physx ? 0 : 1;
 }
