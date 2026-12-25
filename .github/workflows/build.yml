@@ -27,5 +27,6 @@ jobs:
           path: |
             build/msvc-Release/VH-BT-Real-Walk.dll
             build/msvc-Release/VH-BT-Real-Walk.pdb
+            build/msvc-Release/freewalk_probe.exe
           if-no-files-found: error
           retention-days: 30
