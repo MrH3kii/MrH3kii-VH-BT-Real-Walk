@@ -67,6 +67,10 @@ bool GameCamera::diagnose_unknown_build(std::vector<std::string>& log) const {
                        static_cast<unsigned long long>(off),
                        value ? strf("0x%llX", static_cast<unsigned long long>(*value)).c_str() : "unreadable"));
   }
+  const auto current = memory_.get<std::int32_t>(m + layout::kManagerCurrentIndex);
+  const auto requested = memory_.get<std::int32_t>(m + layout::kManagerRequestedIndex);
+  log.push_back(strf("read-only diagnostic: current index %d, requested index %d",
+                     current.value_or(-999), requested.value_or(-999)));
   const auto slots = memory_.get<std::uint64_t>(m + layout::kManagerSlots);
   const auto count = memory_.get<std::uint64_t>(m + layout::kManagerSlotCount);
   log.push_back(strf("read-only diagnostic: candidate slots %s, candidate count %llu",
@@ -76,15 +80,14 @@ bool GameCamera::diagnose_unknown_build(std::vector<std::string>& log) const {
     for (std::uint64_t i = 0; i < *count; ++i) {
       const auto first = memory_.get<std::uint64_t>(*slots + 16 * i);
       const auto second = memory_.get<std::uint64_t>(*slots + 16 * i + 8);
-      const auto object = memory_.get<std::uint64_t>(*slots + 8 * i);
-      const auto vtable = object && *object ? memory_.get<std::uint64_t>(*object) : std::nullopt;
-      log.push_back(strf("read-only diagnostic: slot %llu raw16 %s, object8 %s, object-vtable %s",
+      const auto first_vtable = first && *first ? memory_.get<std::uint64_t>(*first) : std::nullopt;
+      const auto second_vtable = second && *second ? memory_.get<std::uint64_t>(*second) : std::nullopt;
+      log.push_back(strf("read-only diagnostic: record16 %llu first=%s first-vtable=%s second=%s second-vtable=%s",
                          static_cast<unsigned long long>(i),
-                         first && second ? strf("[0x%llX,0x%llX]", static_cast<unsigned long long>(*first),
-                                                static_cast<unsigned long long>(*second)).c_str() : "unreadable",
-                         object ? strf("0x%llX", static_cast<unsigned long long>(*object)).c_str() : "unreadable",
-                         vtable && *vtable ? strf("0x%llX (RVA +0x%llX)", static_cast<unsigned long long>(*vtable),
-                                                  static_cast<unsigned long long>(*vtable - base)).c_str() : "unreadable"));
+                         first ? strf("0x%llX", static_cast<unsigned long long>(*first)).c_str() : "unreadable",
+                         first_vtable && *first_vtable ? strf("+0x%llX", static_cast<unsigned long long>(*first_vtable - base)).c_str() : "unreadable",
+                         second ? strf("0x%llX", static_cast<unsigned long long>(*second)).c_str() : "unreadable",
+                         second_vtable && *second_vtable ? strf("+0x%llX", static_cast<unsigned long long>(*second_vtable - base)).c_str() : "unreadable"));
     }
   }
   return true;
