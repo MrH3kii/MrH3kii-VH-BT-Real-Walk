@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - fix/ets2-1.62.4.2-camera-validation
 
 permissions:
   contents: read
