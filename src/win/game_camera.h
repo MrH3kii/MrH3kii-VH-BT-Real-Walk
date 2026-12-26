@@ -18,6 +18,7 @@ class GameCamera {
   // Locates in the game executable the camera manager global, the free camera type and the two console variables.
   // True if all are found; the camera list is only readable after a world is loaded, resolve_cameras loads it.
   bool init(std::vector<std::string>& log);
+  bool verified_build() const { return verified_build_; }
 
   // Rereads the camera list and finds the free camera in it; the game may recreate the cameras for each world.
   bool resolve_cameras(std::vector<std::string>& log);
@@ -90,6 +91,8 @@ class GameCamera {
   std::uint64_t adviser_cvar_ = 0;
   std::uint64_t language_cvar_ = 0;
   std::uint64_t free_camera_ = 0;
+  bool verified_build_ = false;
+  bool camera_layout_valid_ = false;
   int free_index_ = -1;
   int camera_count_ = 0;
   int described_count_ = -1;
