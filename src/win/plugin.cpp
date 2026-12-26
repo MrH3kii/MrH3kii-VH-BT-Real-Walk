@@ -1129,7 +1129,7 @@ SCSAPI_RESULT scs_telemetry_init(const scs_u32_t version, const scs_telemetry_in
   lines.push_back(fw::strf("the search in the game executable took %llu ms", GetTickCount64() - search_start));
   log_lines(lines);
 
-  if (g->camera_ready) {
+  if (g->camera_ready && g->camera.verified_build()) {
     std::vector<std::string> driver_lines;
     g->driver.init(driver_lines);
     log_lines(driver_lines);
