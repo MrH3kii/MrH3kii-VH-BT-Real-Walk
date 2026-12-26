@@ -27,28 +27,29 @@ bool GameCamera::init(std::vector<std::string>& log) {
     return false;
   }
   log.push_back(strf("game executable: timestamp 0x%08X, image size 0x%X", image_->timestamp(), image_->image_size()));
-  const bool verified = layout::is_verified_build(image_->timestamp(), image_->image_size());
-  if (verified) {
+  verified_build_ = layout::is_verified_build(image_->timestamp(), image_->image_size());
+  if (verified_build_) {
     log.push_back(std::string("game build: ") + layout::find_build(image_->timestamp(), image_->image_size())->name);
   } else {
-    log.push_back("UNKNOWN GAME BUILD: read-only camera diagnostics only; all camera writes and walking remain disabled");
+    log.push_back("UNKNOWN GAME BUILD: camera access will be enabled only after live camera-layout checks");
   }
-  // These scans only locate addresses; on an unknown build they are used strictly for read-only diagnostics.
+  // These signatures locate the manager and camera type independently of the game build.
   if (const auto g = find_camera_manager_global(memory_, *image_, log)) manager_global_ = *g;
   if (const auto v = find_type_vtable(memory_, *image_, layout::kFreeCameraClass, log)) free_vtable_ = *v;
-  if (!verified) {
-    diagnose_unknown_build(log);
-    return false;
-  }
-  // The in-cab moves (turning to the door, climbing into the seat) are optional: without the interior camera type they are skipped.
+  if (!verified_build_) diagnose_unknown_build(log);
+
+  // The camera fields and manager offsets are shared by the verified 1.62.1/1.62.3 builds.
+  // On a newer build they are not trusted until resolve_cameras validates the live manager,
+  // slot array, active/requested indices, camera vtable and camera values.
   if (const auto v = find_type_vtable(memory_, *image_, layout::kInteriorCameraClass, log)) interior_vtable_ = *v;
   if (const auto c = find_cvar(memory_, *image_, layout::kDeveloperCvar, true, log)) developer_cvar_ = *c;
   if (const auto c = find_cvar(memory_, *image_, layout::kFreeCameraSpeedCvar, true, log)) speed_cvar_ = *c;
-  // Hiding the HUD mirrors is not required for walking: if not found, the mirrors stay visible.
   if (const auto c = find_cvar(memory_, *image_, layout::kHudMirrorsHiddenCvar, true, log)) mirrors_cvar_ = *c;
-  // Hiding the speedometer and the map, and the hint language, are not required for walking either.
   if (const auto c = find_cvar(memory_, *image_, layout::kAdviserHiddenCvar, true, log)) adviser_cvar_ = *c;
   if (const auto c = find_cvar(memory_, *image_, layout::kLanguageCvar, true, log)) language_cvar_ = *c;
+
+  if (!verified_build_)
+    log.push_back("experimental camera compatibility: writes stay blocked until the live camera list passes validation; map collision extension and driver hiding are unavailable on this build");
   return manager_global_ != 0 && free_vtable_ != 0 && developer_cvar_ != 0 && speed_cvar_ != 0;
 }
 
@@ -98,6 +99,7 @@ std::uint64_t GameCamera::manager() const {
 }
 
 bool GameCamera::resolve_cameras(std::vector<std::string>& log) {
+  camera_layout_valid_ = false;
   free_index_ = -1;
   free_camera_ = 0;
   camera_count_ = 0;
@@ -108,17 +110,53 @@ bool GameCamera::resolve_cameras(std::vector<std::string>& log) {
   }
   const auto cameras = list_cameras(memory_, m, log);
   camera_count_ = static_cast<int>(cameras.size());
+  if (camera_count_ <= 0 || camera_count_ > static_cast<int>(layout::kMaxCameraSlots)) return false;
+
+  const auto current = memory_.get<std::int32_t>(m + layout::kManagerCurrentIndex);
+  const auto requested = memory_.get<std::int32_t>(m + layout::kManagerRequestedIndex);
+  if (!current || !requested || *current < 0 || *current > camera_count_ ||
+      *requested < 0 || *requested > camera_count_) {
+    log.push_back(strf("cameras: manager index fields failed validation (current %d, requested %d, count %d)",
+                       current.value_or(-999), requested.value_or(-999), camera_count_));
+    return false;
+  }
+
   const auto free = find_camera(cameras, free_vtable_);
-  if (!free) {
+  if (!free || free->object == 0) {
     log.push_back(strf("cameras: %d camera(s), the free camera is not among them", camera_count_));
     return false;
   }
   free_index_ = free->index;
   free_camera_ = free->object;
+
+  const auto yaw_value = memory_.get<float>(free_camera_ + layout::kCameraYaw);
+  const auto pitch_value = memory_.get<float>(free_camera_ + layout::kCameraPitch);
+  const auto roll_value = memory_.get<float>(free_camera_ + layout::kCameraRoll);
+  const auto position = read_position();
+  const bool values_valid =
+      yaw_value && pitch_value && roll_value && position &&
+      std::isfinite(*yaw_value) && std::fabs(*yaw_value) <= 100.0f &&
+      std::isfinite(*pitch_value) && std::fabs(*pitch_value) <= 10.0f &&
+      std::isfinite(*roll_value) && std::fabs(*roll_value) <= 10.0f &&
+      std::isfinite(position->x) && std::fabs(position->x) <= 10000.0f &&
+      std::isfinite(position->y) && std::fabs(position->y) <= 10000.0f &&
+      std::isfinite(position->z) && std::fabs(position->z) <= 10000.0f;
+  if (!values_valid) {
+    log.push_back("cameras: free-camera fields failed live validation; all camera writes remain blocked");
+    free_index_ = -1;
+    free_camera_ = 0;
+    return false;
+  }
+
+  camera_layout_valid_ = true;
+  if (!verified_build_)
+    log.push_back(strf("experimental camera compatibility: live layout validated (slots %d, free camera %d, active %d)",
+                       camera_count_, free_index_, *current));
   return true;
 }
 
 bool GameCamera::free_camera_alive() const {
+  if (!camera_layout_valid_) return false;
   const std::uint64_t m = manager();
   if (m == 0 || free_camera_ == 0 || free_index_ < 0) return false;
   const auto slots = memory_.get<std::uint64_t>(m + layout::kManagerSlots);
@@ -166,9 +204,9 @@ bool GameCamera::write_seat(const SeatCamera& seat) {
 }
 
 bool GameCamera::request(int index) {
-  // The camera manager being alive is confirmed by the free camera's array slot; on exit the manager may already be a destroyed object.
+  // The manager must pass live layout validation and the free camera must still occupy its array slot.
   const std::uint64_t m = manager();
-  if (m == 0 || index < 0 || index >= camera_count_ || !free_camera_alive()) return false;
+  if (!camera_layout_valid_ || m == 0 || index < 0 || index >= camera_count_ || !free_camera_alive()) return false;
   return memory_.put<std::int32_t>(m + layout::kManagerRequestedIndex, index);
 }
 
