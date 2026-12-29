@@ -45,9 +45,57 @@
 #include "win/region_focus.h"
 #include "win/settings_window.h"
 #include "win/dashboard_window.h"
-#include "win/seatbelt_sound.h"
+#include <mmsystem.h>
+#include <cstdint>
 
 namespace {
+
+void play_seatbelt_sound(bool fastened) {
+  // Saját, rövid mechanikus csat-/kioldóhang. A statikus WAV-adat
+  // a PlaySound aszinkron lejátszása alatt is érvényben marad.
+  auto make_wav = [](bool latch) {
+    constexpr unsigned rate = 22050;
+    const unsigned count = latch ? 3308u : 2868u;
+    std::vector<unsigned char> wav(44 + count * 2, 0);
+    auto put16 = [&wav](unsigned p, std::uint16_t v) {
+      wav[p] = static_cast<unsigned char>(v);
+      wav[p + 1] = static_cast<unsigned char>(v >> 8);
+    };
+    auto put32 = [&wav](unsigned p, std::uint32_t v) {
+      for (unsigned i = 0; i < 4; ++i) wav[p + i] = static_cast<unsigned char>(v >> (i * 8));
+    };
+    wav[0]='R'; wav[1]='I'; wav[2]='F'; wav[3]='F';
+    put32(4, static_cast<std::uint32_t>(wav.size() - 8));
+    wav[8]='W'; wav[9]='A'; wav[10]='V'; wav[11]='E';
+    wav[12]='f'; wav[13]='m'; wav[14]='t'; wav[15]=' ';
+    put32(16, 16); put16(20, 1); put16(22, 1);
+    put32(24, rate); put32(28, rate * 2); put16(32, 2); put16(34, 16);
+    wav[36]='d'; wav[37]='a'; wav[38]='t'; wav[39]='a';
+    put32(40, count * 2);
+    std::uint32_t noise = latch ? 0x91E10DA5u : 0xA341316Cu;
+    for (unsigned i = 0; i < count; ++i) {
+      const double t = static_cast<double>(i) / rate;
+      noise ^= noise << 13; noise ^= noise >> 17; noise ^= noise << 5;
+      const double n = (static_cast<int>(noise & 0xffffu) - 32768) / 32768.0;
+      const double freq1 = latch ? 1850.0 : 1320.0;
+      const double freq2 = latch ? 920.0 : 680.0;
+      const double decay = latch ? 58.0 : 72.0;
+      const double envelope = std::exp(-t * decay);
+      const double body = 0.62 * std::sin(6.283185307179586 * freq1 * t) +
+                          0.30 * std::sin(6.283185307179586 * freq2 * t);
+      const double sample = std::clamp((0.52 * n + body) * envelope, -1.0, 1.0);
+      const auto pcm = static_cast<std::int16_t>(sample * (latch ? 24500.0 : 23500.0));
+      put16(44 + i * 2, static_cast<std::uint16_t>(pcm));
+    }
+    return wav;
+  };
+  static const std::vector<unsigned char> latch_wav = make_wav(true);
+  static const std::vector<unsigned char> release_wav = make_wav(false);
+  const auto& wav = fastened ? latch_wav : release_wav;
+  PlaySoundW(reinterpret_cast<LPCWSTR>(wav.data()), nullptr,
+             SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+}
+
 
 constexpr const char* kVersion = "0.9.9";
 constexpr double kTwoPi = 6.28318530717958647692;
@@ -930,7 +978,7 @@ SCSAPI_VOID on_frame_end(const scs_event_t, const void*, const scs_context_t) {
 
   if (seatbelt_pressed) {
     g->seatbelt_fastened = !g->seatbelt_fastened;
-    vhbt::audio::play_seatbelt(g->seatbelt_fastened);
+    play_seatbelt_sound(g->seatbelt_fastened);
     g->seatbelt_notice = g->seatbelt_fastened
         ? "Biztonsági öv becsatolva"
         : "Biztonsági öv kicsatolva";
