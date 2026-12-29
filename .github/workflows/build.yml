@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - fix/ets2-1.62.4.2-camera-validation
+      - feature/seatbelt-click-sounds
 
 permissions:
   contents: read
