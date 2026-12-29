@@ -51,11 +51,11 @@
 namespace {
 
 void play_seatbelt_sound(bool fastened) {
-  // Saját, rövid mechanikus csat-/kioldóhang. A statikus WAV-adat
-  // a PlaySound aszinkron lejátszása alatt is érvényben marad.
+  // Halk, rövid mechanikus csat-/kioldókattanás.
+  // A statikus WAV-adat az aszinkron lejátszás alatt is érvényben marad.
   auto make_wav = [](bool latch) {
     constexpr unsigned rate = 22050;
-    const unsigned count = latch ? 3308u : 2868u;
+    const unsigned count = latch ? 2205u : 1985u; // kb. 100 / 90 ms
     std::vector<unsigned char> wav(44 + count * 2, 0);
     auto put16 = [&wav](unsigned p, std::uint16_t v) {
       wav[p] = static_cast<unsigned char>(v);
@@ -72,19 +72,21 @@ void play_seatbelt_sound(bool fastened) {
     put32(24, rate); put32(28, rate * 2); put16(32, 2); put16(34, 16);
     wav[36]='d'; wav[37]='a'; wav[38]='t'; wav[39]='a';
     put32(40, count * 2);
-    std::uint32_t noise = latch ? 0x91E10DA5u : 0xA341316Cu;
     for (unsigned i = 0; i < count; ++i) {
       const double t = static_cast<double>(i) / rate;
-      noise ^= noise << 13; noise ^= noise >> 17; noise ^= noise << 5;
-      const double n = (static_cast<int>(noise & 0xffffu) - 32768) / 32768.0;
-      const double freq1 = latch ? 1850.0 : 1320.0;
-      const double freq2 = latch ? 920.0 : 680.0;
-      const double decay = latch ? 58.0 : 72.0;
-      const double envelope = std::exp(-t * decay);
-      const double body = 0.62 * std::sin(6.283185307179586 * freq1 * t) +
-                          0.30 * std::sin(6.283185307179586 * freq2 * t);
-      const double sample = std::clamp((0.52 * n + body) * envelope, -1.0, 1.0);
-      const auto pcm = static_cast<std::int16_t>(sample * (latch ? 24500.0 : 23500.0));
+      // Két nagyon rövid ütés adja a műanyag/fém csat száraz kattanását.
+      const double snap = (i < 90 ? std::exp(-t * 420.0) : 0.0);
+      const double ring_freq = latch ? 760.0 : 590.0;
+      const double ring_decay = latch ? 48.0 : 55.0;
+      const double ring = std::sin(6.283185307179586 * ring_freq * t) *
+                          std::exp(-t * ring_decay);
+      const double secondary = (t > 0.012)
+          ? 0.22 * std::sin(6.283185307179586 * (latch ? 1120.0 : 880.0) * (t - 0.012)) *
+                std::exp(-(t - 0.012) * 75.0)
+          : 0.0;
+      const double sample = std::clamp(0.52 * snap + 0.34 * ring + secondary, -1.0, 1.0);
+      // Körülbelül 15 dB-lel halkabb az előző változatnál.
+      const auto pcm = static_cast<std::int16_t>(sample * (latch ? 4300.0 : 3900.0));
       put16(44 + i * 2, static_cast<std::uint16_t>(pcm));
     }
     return wav;
