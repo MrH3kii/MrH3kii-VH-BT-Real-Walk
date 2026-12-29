@@ -117,3 +117,8 @@ The finished DLL: `build/win/FreeWalk.dll`.
 
 FreeWalk is released under the MIT License (see `LICENSE`). It includes the SCS Telemetry SDK headers, which are also under the MIT
 License (see `THIRD-PARTY-NOTICES.txt`).
+
+
+## VH-BT seatbelt audio
+
+The VH-BT seatbelt toggle plays an original short latch sound when fastening and a distinct release sound when unfastening. The sounds are synthesized into the plugin and require no extra audio files.
