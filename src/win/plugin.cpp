@@ -45,6 +45,7 @@
 #include "win/region_focus.h"
 #include "win/settings_window.h"
 #include "win/dashboard_window.h"
+#include "win/seatbelt_sound.h"
 
 namespace {
 
@@ -929,6 +930,7 @@ SCSAPI_VOID on_frame_end(const scs_event_t, const void*, const scs_context_t) {
 
   if (seatbelt_pressed) {
     g->seatbelt_fastened = !g->seatbelt_fastened;
+    vhbt::audio::play_seatbelt(g->seatbelt_fastened);
     g->seatbelt_notice = g->seatbelt_fastened
         ? "Biztonsági öv becsatolva"
         : "Biztonsági öv kicsatolva";
