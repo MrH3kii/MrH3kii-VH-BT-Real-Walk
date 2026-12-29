@@ -60,7 +60,7 @@ if(WIN32)
   )
 
   target_include_directories(VH-BT-Real-Walk SYSTEM PRIVATE scs_sdk/include)
-  target_link_libraries(VH-BT-Real-Walk PRIVATE freewalk_core dinput8 dxguid uuid gdiplus psapi shell32 ole32 user32 gdi32)
+  target_link_libraries(VH-BT-Real-Walk PRIVATE freewalk_core dinput8 dxguid uuid gdiplus psapi shell32 ole32 user32 gdi32 winmm)
   set_target_properties(VH-BT-Real-Walk PROPERTIES PREFIX "")
 
   if(MINGW)
